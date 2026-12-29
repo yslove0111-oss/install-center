@@ -1,21 +1,16 @@
 name: Build Install Center APK
 
 on:
-  workflow_dispatch:
   push:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
-
-      - name: Unzip project
-        run: |
-          mkdir -p project
-          unzip -o install-center-app.zip -d project
-          find project -maxdepth 3 -type f | sort
 
       - uses: actions/setup-java@v4
         with:
@@ -23,20 +18,36 @@ jobs:
           java-version: '17'
 
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install Android SDK
         run: |
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          sdkmanager "platforms;android-34" "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0"
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
+      - name: Unzip project
+        run: |
+          rm -rf project
+          mkdir project
+          unzip -o install-center-app.zip -d project
 
       - name: Build APK
-        run: gradle -p project :app:assembleDebug --stacktrace
+        run: |
+          GRADLEW=$(find project -name gradlew -type f | head -n 1)
+          if [ -z "$GRADLEW" ]; then
+            echo "gradlew not found"
+            find project -maxdepth 3 -type f
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$GRADLEW")
+          chmod +x "$GRADLEW"
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug --stacktrace
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: install-center-apk
-          path: project/app/build/outputs/apk/debug/app-debug.apk
+          path: project/**/app-debug.apk
+          if-no-files-found: error
